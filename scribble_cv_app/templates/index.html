@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Scribble CV App</title>
+  <style>
+    :root { --panel-w: 480px; --header-h: 54px; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; color: #111; }
+    header { height: var(--header-h); padding: 14px 18px; border-bottom: 1px solid #ddd; }
+    main { display: grid; grid-template-columns: var(--panel-w) 1fr; height: calc(100vh - var(--header-h)); }
+    aside { padding: 16px 18px; overflow: auto; border-right: 1px solid #eee; }
+    section { padding: 16px 18px; overflow: auto; }
+    h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    h2 { margin: 14px 0 8px; font-size: 16px; }
+    label { display: block; margin-top: 10px; }
+    input[type="range"] { width: 100%; }
+    .hint { display: block; font-size: 12px; color: #555; margin-top: 4px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .box { border: 1px solid #ddd; padding: 10px; border-radius: 8px; margin-top: 10px; }
+    button { padding: 8px 12px; border: 1px solid #999; background: #fafafa; border-radius: 6px; cursor: pointer; }
+    button:active { transform: translateY(1px); }
+    select, input[type="file"] { padding: 6px; }
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .muted { color: #666; font-size: 12px; }
+    .preview-wrap { display: flex; gap: 16px; flex-wrap: wrap; }
+    .preview { border: 1px solid #ccc; border-radius: 8px; padding: 8px; max-width: 100%; }
+    .preview img, .preview object { display: block; max-width: 100%; height: auto; }
+    .about { font-size: 12px; color: #333; background: #f7f7f7; padding: 8px; border-radius: 6px; margin-top: 8px; }
+
+    .progress { margin-top: 12px; border: 1px solid #aaa; border-radius: 6px; height: 14px; width: 100%; background: #f0f0f0; overflow: hidden; }
+    .bar { height: 100%; width: 0%; background: #4caf50; transition: width 0.2s linear; }
+    .status { font-size: 12px; margin-top: 6px; color: #333; }
+  </style>
+</head>
+<body>
+  <header><h1>Scribble CV App</h1></header>
+  <main>
+    <aside>
+      <div class="row">
+        <input type="file" id="imageInput" accept="image/*">
+        <button onclick="uploadImage()">Upload</button>
+      </div>
+
+      <h2>Preprocess</h2>
+      <div class="box">
+        <label><input type="checkbox" id="pre_enable" checked> Enable preprocessing</label>
+
+        <div id="pre_controls">
+          <label>Global CLAHE clip
+            <input type="range" id="pre_clahe" min="0.1" max="6.0" step="0.1" value="2.0">
+            <span id="pre_clahe_val">2.0</span>
+            <small class="hint">Local contrast for the whole image.</small>
+          </label>
+
+          <label>Global hair suppress
+            <input type="range" id="pre_hair" min="0.0" max="1.0" step="0.05" value="0.5">
+            <span id="pre_hair_val">0.5</span>
+            <small class="hint">Smooths fine hair while keeping edges.</small>
+          </label>
+
+          <label><input type="checkbox" id="pre_detect" checked> Detect face</label>
+
+          <label>Face boost
+            <input type="range" id="pre_face_boost" min="0.0" max="1.0" step="0.05" value="0.4">
+            <span id="pre_face_boost_val">0.4</span>
+            <small class="hint">Unsharp inside face mask only.</small>
+          </label>
+
+          <label>Face gamma
+            <input type="range" id="pre_face_gamma" min="0.6" max="2.0" step="0.05" value="1.0">
+            <span id="pre_face_gamma_val">1.0</span>
+            <small class="hint">Brightness shaping inside face only.</small>
+          </label>
+
+          <label>Face CLAHE
+            <input type="range" id="pre_face_clahe" min="0.0" max="6.0" step="0.1" value="0.0">
+            <span id="pre_face_clahe_val">0.0</span>
+            <small class="hint">Extra local contrast inside face only.</small>
+          </label>
+
+          <label>Face mask feather
+            <input type="range" id="pre_face_feather" min="0.00" max="0.20" step="0.01" value="0.05">
+            <span id="pre_face_feather_val">0.05</span>
+            <small class="hint">Mask edge softness.</small>
+          </label>
+
+          <label>Final gamma
+            <input type="range" id="pre_final_gamma" min="0.6" max="2.0" step="0.05" value="1.2">
+            <span id="pre_final_gamma_val">1.2</span>
+            <small class="hint">Whole image, after face tweaks.</small>
+          </label>
+        </div>
+
+        <div class="btn-row">
+          <button onclick="updatePrePreview()">Preview preprocess</button>
+          <label class="row" style="margin:0;"><input type="checkbox" id="pre_overlay" checked> Show face overlay</label>
+        </div>
+        <div class="muted">Uncheck Enable preprocessing to feed the original image to the technique.</div>
+      </div>
+
+      <h2>Technique</h2>
+      <label>Choose version
+        <select id="technique"></select>
+      </label>
+      <div id="tech_about" class="about"></div>
+
+      <div id="controls" class="box"></div>
+
+      <div class="btn-row">
+        <button id="btnGenerate" onclick="startGenerate()">Generate</button>
+        <button id="btnCancel" onclick="cancelJob()" disabled>Cancel</button>
+      </div>
+
+      <div class="progress" id="progWrap" style="display:none;">
+        <div class="bar" id="progBar"></div>
+      </div>
+      <div class="status" id="progStatus"></div>
+    </aside>
+
+    <section>
+      <div class="preview-wrap">
+        <div class="preview">
+          <div class="muted">Preprocess preview</div>
+          <img id="pre_img" alt="Preprocess preview will appear here">
+        </div>
+        <div class="preview">
+          <div class="muted">SVG preview</div>
+          <object id="svgPreview" data="" type="image/svg+xml" width="720"></object>
+          <p><a id="downloadLink" href="" download="output.svg" style="display:none;">Download SVG</a></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const VERSIONS = {{ versions|tojson }};
+    const techniqueSelect = document.getElementById("technique");
+    const controlsDiv = document.getElementById("controls");
+    const aboutDiv = document.getElementById("tech_about");
+
+    for (const name in VERSIONS) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      techniqueSelect.appendChild(opt);
+    }
+
+    function buildSliders() {
+      controlsDiv.innerHTML = "";
+      const meta = VERSIONS[techniqueSelect.value] || {};
+      const params = meta.params || {};
+      const about = meta.about || "";
+      aboutDiv.textContent = about;
+
+      for (const key in params) {
+        const cfg = params[key];
+        const help = cfg.help || defaultHintForKey(key);
+        const label = document.createElement("label");
+        label.innerHTML = `${cfg.label}
+          <input type="range" id="${key}" min="${cfg.min}" max="${cfg.max}" step="${cfg.step}" value="${cfg.default}">
+          <span class="slider-value" id="${key}_val">${cfg.default}</span>
+          <small class="hint">${help}</small>
+        `;
+        controlsDiv.appendChild(label);
+        const slider = label.querySelector("input");
+        slider.addEventListener("input", ()=> {
+          document.getElementById(key + "_val").textContent = slider.value;
+        });
+      }
+    }
+    techniqueSelect.addEventListener("change", buildSliders);
+    buildSliders();
+
+    function defaultHintForKey(key) {
+      const hints = {
+        segments: "Bezier segment count, higher is more detail.",
+        min_step: "Smallest step in pixels.",
+        max_step: "Largest step in pixels.",
+        candidates: "Directions tested per step.",
+        darkness_exp: "Strength of dark attraction.",
+        smoothness: "How much the path keeps its heading.",
+        ctrl_scale: "Bezier handle length factor.",
+        stroke_width: "SVG stroke width."
+      };
+      return hints[key] || "";
+    }
+
+    // mirror preprocess sliders
+    [
+      "pre_clahe","pre_hair",
+      "pre_face_boost","pre_face_gamma","pre_face_clahe","pre_face_feather",
+      "pre_final_gamma"
+    ].forEach(id=>{
+      const el = document.getElementById(id);
+      const out = document.getElementById(id + "_val");
+      el.addEventListener("input", ()=> out.textContent = el.value);
+    });
+
+    function uploadImage() {
+      const fileInput = document.getElementById("imageInput");
+      if (!fileInput.files.length) { alert("Please select an image"); return; }
+      const formData = new FormData();
+      formData.append("image", fileInput.files[0]);
+
+      fetch("/upload", { method: "POST", body: formData })
+        .then(r => r.json())
+        .then(() => {
+          document.getElementById("pre_img").src = "";
+          document.getElementById("svgPreview").data = "";
+          document.getElementById("downloadLink").style.display = "none";
+          alert("Image uploaded");
+        });
+    }
+
+    function gatherPreprocess() {
+      return {
+        enable: document.getElementById("pre_enable").checked,
+        clahe_clip: parseFloat(document.getElementById("pre_clahe").value),
+        hair_suppress: parseFloat(document.getElementById("pre_hair").value),
+        face_detect: document.getElementById("pre_detect").checked,
+        face_boost: parseFloat(document.getElementById("pre_face_boost").value),
+        face_gamma: parseFloat(document.getElementById("pre_face_gamma").value),
+        face_clahe: parseFloat(document.getElementById("pre_face_clahe").value),
+        face_feather: parseFloat(document.getElementById("pre_face_feather").value),
+        final_gamma: parseFloat(document.getElementById("pre_final_gamma").value)
+      };
+    }
+
+    function gatherTechniqueParams() {
+      const params = {};
+      const sliders = controlsDiv.querySelectorAll("input[type=range]");
+      sliders.forEach(s => params[s.id] = s.value);
+      return params;
+    }
+
+    function updatePrePreview() {
+      const preprocess = gatherPreprocess();
+      const overlay = document.getElementById("pre_overlay")?.checked ?? true;
+
+      fetch("/prepreview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preprocess, overlay })
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.img_url) {
+          document.getElementById("pre_img").src = data.img_url + "?t=" + Date.now();
+        } else if (data.error) {
+          alert(data.error);
+        }
+      });
+    }
+
+    let pollTimer = null;
+    function startGenerate() {
+      const btnGen = document.getElementById("btnGenerate");
+      const btnCan = document.getElementById("btnCancel");
+      btnGen.disabled = true;
+      btnCan.disabled = false;
+      document.getElementById("progWrap").style.display = "block";
+      document.getElementById("progBar").style.width = "0%";
+      document.getElementById("progStatus").textContent = "Starting";
+
+      const body = {
+        technique: techniqueSelect.value,
+        params: gatherTechniqueParams(),
+        preprocess: gatherPreprocess()
+      };
+
+      fetch("/start_generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      })
+      .then(r => r.json())
+      .then(() => {
+        pollTimer = setInterval(checkProgress, 300);
+      })
+      .catch(e => {
+        alert("Failed to start: " + e);
+        btnGen.disabled = false;
+        btnCan.disabled = true;
+      });
+    }
+
+    function checkProgress() {
+      fetch("/progress")
+        .then(r => r.json())
+        .then(st => {
+          document.getElementById("progBar").style.width = st.percent + "%";
+          document.getElementById("progStatus").textContent = st.msg || "";
+          if (st.error) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            document.getElementById("progStatus").textContent = "Error, " + st.error;
+            document.getElementById("btnGenerate").disabled = false;
+            document.getElementById("btnCancel").disabled = true;
+          } else if (!st.running && st.svg_url) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+            document.getElementById("btnGenerate").disabled = false;
+            document.getElementById("btnCancel").disabled = true;
+            document.getElementById("svgPreview").data = st.svg_url + "?t=" + Date.now();
+            const link = document.getElementById("downloadLink");
+            link.href = st.svg_url;
+            link.style.display = "inline";
+            document.getElementById("progStatus").textContent = "Done";
+          }
+        });
+    }
+
+    function cancelJob() {
+      fetch("/cancel", { method: "POST" })
+        .then(() => {
+          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+          document.getElementById("btnGenerate").disabled = false;
+          document.getElementById("btnCancel").disabled = true;
+          document.getElementById("progStatus").textContent = "Cancelling";
+        });
+    }
+  </script>
+</body>
+</html>
